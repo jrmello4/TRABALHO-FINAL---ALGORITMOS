@@ -11,18 +11,50 @@ def esperar_enter(mensagem):
         entrada = input(mensagem)
         if entrada == "":
             break
-        print("Calma! Voce digitou antes da hora. Aperte apenas ENTER.")
+        print("Pressione apenas Enter.")
 
 
 def carregar_temas():
     lista_rodadas = []
     with open(CAMINHO_TEMAS, "r", encoding="utf-8") as arquivo:
-        for linha in arquivo:
+        for numero_linha, linha in enumerate(arquivo, start=1):
             linha_limpa = linha.strip()
             if linha_limpa != "":
                 dados = linha_limpa.split(";")
+                if len(dados) < 3:
+                    raise ValueError(
+                        "Linha " + str(numero_linha) +
+                        " de temas.txt deve ter tema, jogo e pelo menos uma palavra."
+                    )
                 lista_rodadas.append(dados)
     return lista_rodadas
+
+
+def sortear_rodada(rodadas):
+    temas = {}
+    for rodada in rodadas:
+        tema = rodada[0]
+        jogo = rodada[1]
+        if tema not in temas:
+            temas[tema] = {}
+        if jogo not in temas[tema]:
+            temas[tema][jogo] = []
+        temas[tema][jogo].extend(rodada[2:])
+
+    temas_disponiveis = []
+    for tema in temas:
+        if len(temas[tema]) >= 3:
+            temas_disponiveis.append(tema)
+
+    if len(temas_disponiveis) == 0:
+        raise ValueError("São necessários pelo menos 3 jogos distintos no mesmo tema.")
+
+    tema = random.choice(temas_disponiveis)
+    jogos_sorteados = random.sample(list(temas[tema].items()), 3)
+    palavras = []
+    for jogo, opcoes in jogos_sorteados:
+        palavras.append(random.choice(opcoes))
+    return tema, palavras
 
 
 def girar_roleta():
@@ -148,7 +180,7 @@ def calcular_premio_guloso(valor):
 
 def formatar_cedulas(distribuicao):
     if len(distribuicao) == 0:
-        return "Nenhuma cedula"
+        return "Nenhuma cédula"
     partes = []
     for i in range(len(distribuicao)):
         nota = distribuicao[i][0]
@@ -160,9 +192,9 @@ def formatar_cedulas(distribuicao):
 def mostrar_painel(tema, matriz_painel, letras_erradas, jogadores, vez, tentativas_totais, tentativas_minimas):
     os.system("cls" if os.name == "nt" else "clear")
     print("=" * 58)
-    print("               RODA A RODA - EDICAO GAMES")
+    print("                  Roda a Roda — Games")
     print("=" * 58)
-    print("TEMA: " + tema)
+    print("Tema: " + tema)
     print("")
 
     for i in range(len(matriz_painel)):
@@ -179,11 +211,11 @@ def mostrar_painel(tema, matriz_painel, letras_erradas, jogadores, vez, tentativ
         print("Letras erradas: Nenhuma")
 
     if tentativas_totais >= tentativas_minimas:
-        print("Chute de palavra inteira: LIBERADO (+R$ 1000 por acerto)")
+        print("Chute de palavra liberado (R$ 1.000 por acerto).")
     else:
         faltam = tentativas_minimas - tentativas_totais
         print(
-            "Chute de palavra inteira: faltam " + str(faltam) +
+            "Você pode chutar uma palavra após mais " + str(faltam) +
             " tentativa(s) (" + str(tentativas_totais) + "/" + str(tentativas_minimas) + ")"
         )
     print("-" * 58)
@@ -205,24 +237,29 @@ def salvar_placar(jogadores):
             cedulas = calcular_premio_guloso(pontos)
             texto_cedulas = formatar_cedulas(cedulas)
             arquivo.write(
-                str(i + 1) + "o Lugar - " + nome + ": R$ " + str(pontos) +
+                str(i + 1) + "º lugar - " + nome + ": R$ " + str(pontos) +
                 " (" + texto_cedulas + ")\n"
             )
         arquivo.write("\n")
 
 
 def jogar():
-    rodadas = carregar_temas()
-    if len(rodadas) == 0:
-        print("Arquivo temas.txt vazio.")
+    try:
+        rodadas = carregar_temas()
+        if len(rodadas) == 0:
+            print("Arquivo temas.txt vazio.")
+            return
+        tema, palavras = sortear_rodada(rodadas)
+    except ValueError as erro:
+        print("Não foi possível iniciar a partida: " + str(erro))
         return
 
     while True:
-        qtd_texto = input("Quantos jogadores vao participar? (1 a 3): ").strip()
+        qtd_texto = input("Número de jogadores (1 a 3): ").strip()
         if qtd_texto.isdigit() and 1 <= int(qtd_texto) <= 3:
             qtd = int(qtd_texto)
             break
-        print("Digite um numero valido entre 1 e 3.")
+        print("Digite um número de 1 a 3.")
 
     jogadores = []
     for i in range(qtd):
@@ -231,12 +268,7 @@ def jogar():
             if nome != "":
                 jogadores.append([nome, 0])
                 break
-            print("O nome nao pode ficar vazio.")
-
-    indice_rodada = random.randint(0, len(rodadas) - 1)
-    rodada = rodadas[indice_rodada]
-    tema = rodada[0]
-    palavras = rodada[1:]
+            print("Digite um nome.")
 
     matriz_painel = criar_matriz_painel(palavras)
     palavras_completas = [False] * len(palavras)
@@ -250,8 +282,8 @@ def jogar():
     letras_erradas = []
     vez = random.randint(0, len(jogadores) - 1)
 
-    print("\nSorteio inicial: " + jogadores[vez][0] + " comeca jogando!")
-    esperar_enter("Pressione ENTER para iniciar a partida...")
+    print("\n" + jogadores[vez][0] + " começa.")
+    esperar_enter("Pressione Enter para iniciar a partida...")
 
     while True:
         mostrar_painel(
@@ -260,7 +292,7 @@ def jogar():
         )
 
         if verificar_painel_completo(matriz_painel):
-            print("\nPARABENS! Todas as palavras foram descobertas!")
+            print("\nTodas as palavras foram descobertas.")
             break
 
         print("\nVez de: " + jogadores[vez][0])
@@ -270,10 +302,10 @@ def jogar():
             print("1 - Girar a roleta e escolher uma letra")
             print("2 - Tentar acertar uma palavra inteira (+R$ 1000)")
             while True:
-                acao = input("Escolha sua acao (1 ou 2): ").strip()
+                acao = input("Escolha 1 ou 2: ").strip()
                 if acao == "1" or acao == "2":
                     break
-                print("Opcao invalida. Digite 1 ou 2.")
+                print("Digite 1 ou 2.")
 
         if acao == "2":
             disponiveis = []
@@ -288,7 +320,7 @@ def jogar():
                 if escolha.isdigit() and int(escolha) in disponiveis:
                     idx_palavra = int(escolha) - 1
                     break
-                print("Escolha um numero de palavra que ainda nao foi completada.")
+                print("Escolha uma das palavras ainda ocultas.")
 
             chute = input("Digite a palavra completa: ").strip().upper()
             if chute == palavras[idx_palavra]:
@@ -297,41 +329,41 @@ def jogar():
                 bonus_chute = 1000
                 jogadores[vez][1] += bonus_chute
                 print(
-                    "NA MOSCA! Voce acertou '" + palavras[idx_palavra] +
-                    "' e ganhou +R$ " + str(bonus_chute) + "!"
+                    "Você acertou '" + palavras[idx_palavra] +
+                    "' e ganhou R$ " + str(bonus_chute) + "!"
                 )
             else:
-                print("Palavra incorreta! A vez passou para o proximo jogador.")
+                print("Palavra incorreta. A vez passou.")
                 vez = (vez + 1) % len(jogadores)
 
-            esperar_enter("Pressione ENTER para continuar...")
+            esperar_enter("Pressione Enter para continuar...")
             continue
 
-        esperar_enter("Pressione ENTER para girar a roleta...")
+        esperar_enter("Pressione Enter para girar a roleta...")
 
         resultado = girar_roleta()
-        print(">>> A roleta caiu em: " + str(resultado))
+        print("Roleta: " + str(resultado))
 
         if resultado == "PERDE TUDO":
             jogadores[vez][1] = 0
             print(jogadores[vez][0] + " perdeu tudo!")
             vez = (vez + 1) % len(jogadores)
-            esperar_enter("Pressione ENTER para continuar...")
+            esperar_enter("Pressione Enter para continuar...")
             continue
 
         if resultado == "PASSA A VEZ":
             print(jogadores[vez][0] + " passou a vez!")
             vez = (vez + 1) % len(jogadores)
-            esperar_enter("Pressione ENTER para continuar...")
+            esperar_enter("Pressione Enter para continuar...")
             continue
 
         while True:
             letra = input("Digite uma letra: ").strip().upper()
             if len(letra) != 1 or not letra.isalpha():
-                print("Digite apenas uma letra valida.")
+                print("Digite uma única letra.")
                 continue
             if letra in letras_certas or letra in letras_erradas:
-                print("Essa letra ja foi tentada! Escolha outra.")
+                print("Essa letra já foi tentada.")
                 continue
             break
 
@@ -359,29 +391,30 @@ def jogar():
                 bonus_palavra = novas_completas * 500
                 jogadores[vez][1] += bonus_palavra
                 print(
-                    "BONUS! Voce completou " + str(novas_completas) +
+                    "Bônus por completar " + str(novas_completas) +
                     " palavra(s) (+R$ " + str(bonus_palavra) + ")!"
                 )
         else:
             letras_erradas.append(letra)
-            print("A letra '" + letra + "' nao existe nas palavras restantes.")
+            print("A letra '" + letra + "' não aparece nas palavras restantes.")
             vez = (vez + 1) % len(jogadores)
 
-        esperar_enter("Pressione ENTER para continuar...")
+        esperar_enter("Pressione Enter para continuar...")
 
     ranking = ordenar_placar_merge_sort(jogadores)
-    print("\n=== RANKING FINAL (ORDENADO POR MERGE SORT) ===")
+    print("\nRanking final")
     for i in range(len(ranking)):
         nome = ranking[i][0]
         pontos = ranking[i][1]
         cedulas = calcular_premio_guloso(pontos)
         print(
-            str(i + 1) + "o Lugar - " + nome + ": R$ " + str(pontos) +
-            " | Premio em cedulas: " + formatar_cedulas(cedulas)
+            str(i + 1) + "º lugar - " + nome + ": R$ " + str(pontos) +
+            " | Cédulas: " + formatar_cedulas(cedulas)
         )
 
     salvar_placar(jogadores)
-    print("\nRanking salvo em 'ranking.txt'!")
+    print("\nRanking salvo em ranking.txt.")
 
 
-jogar()
+if __name__ == "__main__":
+    jogar()
